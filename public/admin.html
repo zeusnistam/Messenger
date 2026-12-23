@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پنل مدیریت</title>
+<style>
+body{font-family:Tahoma,sans-serif;background:#f0f2f5;margin:0;padding:20px;color:#222}
+.box{background:#fff;border-radius:12px;padding:20px;max-width:960px;margin:0 auto 16px;box-shadow:0 1px 3px #0002}
+input{padding:9px;border:1px solid #ccc;border-radius:8px;margin:4px 0;width:100%;max-width:300px}
+button{padding:7px 12px;border:0;border-radius:8px;background:#3390ec;color:#fff;cursor:pointer;margin-inline-start:4px}
+button.d{background:#e53935}button.g{background:#43a047}
+table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #eee;text-align:right}
+.stats span{display:inline-block;margin-inline-end:16px;font-weight:bold}
+.foot{text-align:center;color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<div class="box" id="login">
+  <h3>ورود مدیریت</h3>
+  <input id="au" placeholder="یوزرنیم" dir="ltr"><br>
+  <input id="ap" type="password" placeholder="رمز" dir="ltr"><br>
+  <button id="lb">ورود</button> <span id="le" style="color:#e53935"></span>
+</div>
+<div id="panel" hidden>
+  <div class="box stats" id="stats"></div>
+  <div class="box">
+    <table>
+      <thead><tr><th>ID</th><th>یوزرنیم</th><th>نام</th><th>ثبت‌نام</th><th>آخرین بازدید</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="foot">Made by Erfan</div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let T = sessionStorage.adm || '';
+
+async function call(url, method = 'GET', body) {
+  const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + T, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'خطا');
+  return j;
+}
+async function show() {
+  $('#login').hidden = true; $('#panel').hidden = false;
+  const s = await call('/api/admin/stats');
+  $('#stats').innerHTML = `<span>کاربران: ${s.users}</span><span>گفتگوها: ${s.chats}</span><span>پیام‌ها: ${s.messages}</span><span>اتصال آنلاین: ${s.online}</span>`;
+  const users = await call('/api/admin/users');
+  $('#rows').innerHTML = users.map((u) => `<tr>
+    <td>${u.id}</td><td dir="ltr">${esc(u.username)}</td><td>${esc(u.name)}</td>
+    <td>${new Date(u.created).toLocaleDateString('fa-IR')}</td>
+    <td>${u.last_seen ? new Date(u.last_seen).toLocaleString('fa-IR') : '-'}</td>
+    <td>${u.banned ? 'مسدود' : 'فعال'}</td>
+    <td><button class="${u.banned ? 'g' : ''}" onclick="ban(${u.id},${!u.banned})">${u.banned ? 'رفع مسدودی' : 'مسدود کردن'}</button><button class="d" onclick="del(${u.id})">حذف</button></td>
+  </tr>`).join('');
+}
+async function ban(id, banned) { await call(`/api/admin/users/${id}/ban`, 'POST', { banned }); show(); }
+async function del(id) { if (confirm('این کاربر و پیام‌هایش حذف شود؟')) { await call(`/api/admin/users/${id}`, 'DELETE'); show(); } }
+
+$('#lb').onclick = async () => {
+  try {
+    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: $('#au').value, password: $('#ap').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    T = j.token; sessionStorage.adm = T; show();
+  } catch (e) { $('#le').textContent = e.message; }
+};
+if (T) show().catch(() => { sessionStorage.removeItem('adm'); T = ''; });
+</script>
+</body>
+</html>
